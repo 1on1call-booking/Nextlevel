@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>1on1 Call booking Form</title>
 <style>
-:root{--bg:#f7f6f2;--card:#fff;--tx:#1f2328;--mut:#6b7280;--ac:#2f6f5e;--acx:#fff;--bd:#e3e1da;--busy:#ececec;--me:#dff1ea;--sel:#2f6f5e}
-@media (prefers-color-scheme:dark){:root{--bg:#16181a;--card:#202327;--tx:#ececec;--mut:#9aa1ab;--ac:#5fb89f;--acx:#0f1a16;--bd:#32363c;--busy:#2a2d31;--me:#21433a;--sel:#5fb89f}}
+:root{--bg:#f7f6f2;--card:#fff;--tx:#1f2328;--mut:#6b7280;--ac:#2f6f5e;--acx:#fff;--bd:#e3e1da;--busy:#ececec;--me:#dff1ea;--sel:#2f6f5e;--free:#e3f3ea}
+@media (prefers-color-scheme:dark){:root{--bg:#16181a;--card:#202327;--tx:#ececec;--mut:#9aa1ab;--ac:#5fb89f;--acx:#0f1a16;--bd:#32363c;--busy:#2a2d31;--me:#21433a;--sel:#5fb89f;--free:#1f3a31}}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
 main{max-width:760px;margin:0 auto;padding:16px 16px 24px}
 h1{font-size:19px;margin:4px 0 2px}h2{font-size:16px;margin:22px 0 8px}
@@ -23,10 +23,10 @@ input{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:
 .daybox{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:8px 0}
 .dh{font-weight:600;margin-bottom:8px}
 .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.slot{padding:8px 4px;background:var(--card);color:var(--tx);border:1px solid var(--ac);font-size:15px;line-height:1.3}
+.slot{padding:8px 4px;background:var(--free);color:var(--tx);border:1px solid var(--ac);font-size:15px;line-height:1.3}
 .slot small{display:block;font-size:11px;color:var(--mut)}
 .slot.busy{background:var(--busy);color:var(--mut);border-color:var(--bd)}
-.slot.me{background:var(--me);border-color:var(--ac);font-weight:600}
+.slot.me{background:var(--sel);color:var(--acx);border-color:var(--sel);font-weight:600}.slot.me small{color:var(--acx)}
 .slot.sel{background:var(--sel);color:var(--acx);border-color:var(--sel);font-weight:600}
 .slot.sel small{color:var(--acx)}
 .err{color:#c2410c;font-size:13px;min-height:18px}
@@ -43,6 +43,9 @@ input{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:
 .trow:first-child{border-top:0}
 .att{width:42px;padding:6px 0;font-size:16px}
 .att.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:0 0 8px}
+.lg{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px;border:1px solid var(--ac)}
+.lg.free{background:var(--free)}.lg.busy{background:var(--busy);border-color:var(--bd)}.lg.sel{background:var(--sel)}
 </style>
 </head>
 <body>
@@ -58,23 +61,25 @@ const firebaseConfig = {
   appId: "1:739189342463:web:d922505220b6e85fde8cca"
 };
 
-const START_H=11, END_H=21, LEN=90;           // 予約できる時間帯(11時〜21時)・1回90分
+const START_MIN=11*60, END_MIN=21*60+30, LEN=90;           // 予約できる時間帯(11:00〜21:30)・1回90分
 const N=9, PER_WEEK=2, FREE_HOURS=24;
 const TITLE="1on1 Call booking Form (˶' ᵕ ' ˶)";
 const EXPL=`〜説明〜
 
-・所持されているチケット1枚につき1回のcallの予約が可能です
+・チケット1枚につき1回のcall予約が可能です
 ・1on1 callは週2回 1回につき90分を予定しております
 ・チケットは翌週になるとリセットされ2枚になります
 
 ※48時間以内の予約キャンセルはチケットが消費されません、再度予約をする事が可能です
 ※24時間以内のキャンセルにはチケットが消費されます、ご自身の予定と合うようにご使用ください
+※48時間以内でも、同じ週に予約を3回取り消すと、チケットが1回分使われてしまいます
+※同じ日に2回の予約はできません
 ※チケットを貯めて翌週に使うことは出来ません、必ずその週で使い切るようにして下さい
 ※体調不良や急な予定 行けなくなった場合は、DMまたはnext level の生徒チャットにて、ご連絡ください。ですが少ない期間ですので是非有効活用してください(>ᴗ<)`;
 const app=document.getElementById("app");
 const configured=firebaseConfig.apiKey!=="YOUR_API_KEY";
 let fs=null, D=null;
-let teacherOk=false, students={}, bookings={}, penalties={}, settings={}, authed=false, lastView="";
+let teacherOk=false, students={}, bookings={}, penalties={}, cancels={}, settings={}, authed=false, lastView="";
 const pending=new Set(); let note=null;
 
 const pad=n=>String(n).padStart(2,"0");
@@ -84,7 +89,7 @@ const WD=["日","月","火","水","木","金","土"];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const route=()=>(location.hash||"").slice(1);
-const SLOTS=(()=>{const a=[];let m=START_H*60;while(m+LEN<=END_H*60){a.push(pad(Math.floor(m/60))+":"+pad(m%60));m+=LEN}return a})();
+const SLOTS=(()=>{const a=[];let m=START_MIN;while(m+LEN<=END_MIN){a.push(pad(Math.floor(m/60))+":"+pad(m%60));m+=LEN}return a})();
 const endOf=t=>{const[h,m]=t.split(":").map(Number);const e=h*60+m+LEN;return pad(Math.floor(e/60))+":"+pad(e%60)};
 const keyDate=k=>{const[d,t]=k.split("_");const[y,m,dd]=d.split("-").map(Number);const[h,mi]=t.split(":").map(Number);return new Date(y,m-1,dd,h,mi)};
 const isPast=(d,t)=>{const[h,m]=t.split(":");return new Date(d.getFullYear(),d.getMonth(),d.getDate(),+h,+m)<new Date()};
@@ -95,6 +100,7 @@ const mdOf=w=>{const[,m,d]=w.split("-");return(+m)+"/"+(+d)};
 const usedIn=(id,wk)=>Object.entries(bookings).filter(([k,b])=>b.student===id&&weekKey(keyDate(k))===wk).length+Object.entries(penalties).filter(([k,p])=>p.student===id&&weekKey(keyDate(k))===wk).length;
 const remain=(id,wk)=>Math.max(0,PER_WEEK-usedIn(id,wk));
 const pendIn=w=>[...pending].filter(k=>weekKey(keyDate(k))===w).length;
+const cancelsIn=(id,wk)=>Object.values(cancels).filter(c=>c.student===id&&c.week===wk).length;
 function fmtKey(d,t){const[y,m,dd]=d.split("-").map(Number);const dt=new Date(y,m-1,dd);return`${m}/${dd}(${WD[dt.getDay()]}) ${t}〜${endOf(t)}`}
 async function hash(pw,salt){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(salt+pw));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 
@@ -127,23 +133,24 @@ function student(id){
   }
   for(const k of [...pending])if(bookings[k]||keyDate(k)<new Date())pending.delete(k);
   const days=dayList(), wks=[...new Set(days.map(weekKey))];
+  const dayTaken=(dk,k)=>Object.entries(bookings).some(([bk,b])=>b.student===id&&bk.startsWith(dk)&&bk!==k)||[...pending].some(pk=>pk.startsWith(dk)&&pk!==k);
   const mine=Object.entries(bookings).filter(([k,b])=>b.student===id&&keyDate(k)>new Date()).map(([k])=>k).sort();
   let h=`<h1>${esc(TITLE)}</h1><div class="row between"><span>${esc(nameOf(id))}さん</span><button class="ghost" id="out">ログアウト</button></div>
   <div class="card expl">${esc(EXPL)}</div>
   <div class="card"><b>チケット(残り)</b><div style="margin-top:6px">${wks.map((w,i)=>`<div class="tag" style="font-size:13px">${i?"来週":"今週"}(${mdOf(w)}〜):<b>${remain(id,w)}</b> / ${PER_WEEK} 枚${pendIn(w)?`　選択中 ${pendIn(w)}`:""}</div>`).join("")}</div></div>
   <h2>あなたの予約</h2><div class="card">`+(mine.length?mine.map(k=>{const[d,t]=k.split("_");return`<div class="row between" style="padding:4px 0"><span>${fmtKey(d,t)}</span><button class="ghost" data-c="${k}">取消</button></div>`}).join(""):'<span class="tag">まだ予約はありません</span>')+`</div>`;
   if(note)h+=`<div class="${note.t==="ok"?"ok":"err"}" style="margin:8px 0">${esc(note.m)}</div>`;
-  h+=`<h2>空き状況</h2><p class="sub">時間をタップして選び、下の「予約を送信」で確定します。</p>`;
+  h+=`<h2>空き状況</h2><p class="sub">時間をタップして選び、下の「予約を送信」で確定します。</p><div class="legend"><span><i class="lg free"></i>緑 : 予約可能</span><span><i class="lg busy"></i>灰 : 予約不可</span><span><i class="lg sel"></i>濃い緑 : 選択中・予約中</span></div>`;
   wks.forEach((w,i)=>{
     h+=`<h2 style="margin-top:16px">${i?"来週":"今週"}(${mdOf(w)}〜)</h2>`;
     for(const d of days.filter(d=>weekKey(d)===w)){const dk=dkey(d);
       h+=`<div class="daybox"><div class="dh">${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})</div><div class="slots">`;
       for(const t of SLOTS){const k=dk+"_"+t,b=bookings[k],lab=`${t}<small>〜${endOf(t)}</small>`;
         if(isPast(d,t))h+=`<button class="slot busy" disabled>${lab}</button>`;
-        else if(b&&b.student===id)h+=`<button class="slot me" data-c="${k}">${lab}</button>`;
+        else if(b&&b.student===id)h+=`<button class="slot me" data-c="${k}">✓${lab}</button>`;
         else if(b)h+=`<button class="slot busy" disabled>${lab}</button>`;
         else if(pending.has(k))h+=`<button class="slot sel" data-t="${k}">${lab}</button>`;
-        else if(remain(id,w)<1)h+=`<button class="slot busy" disabled>${lab}</button>`;
+        else if(dayTaken(dk,k)||remain(id,w)<1)h+=`<button class="slot busy" disabled>${lab}</button>`;
         else h+=`<button class="slot" data-t="${k}">${lab}</button>`}
       h+=`</div></div>`}
   });
@@ -156,7 +163,9 @@ function student(id){
 }
 function toggle(k,id){note=null;
   if(pending.has(k))pending.delete(k);
-  else{const w=weekKey(keyDate(k));if(pendIn(w)>=remain(id,w)){note={t:"err",m:"この週のチケットが足りません"}}else pending.add(k)}
+  else{const w=weekKey(keyDate(k)),dk=k.split("_")[0];
+    if([...pending].some(p=>p.startsWith(dk))||Object.entries(bookings).some(([bk,b])=>b.student===id&&bk.startsWith(dk))){note={t:"err",m:"同じ日に2回の予約はできません"}}
+    else if(pendIn(w)>=remain(id,w)){note={t:"err",m:"この週のチケットが足りません"}}else pending.add(k)}
   render(true)}
 function confirmModal(keys,ok){
   const m=document.createElement("div");m.className="ov";
@@ -175,9 +184,16 @@ async function submit(keys,id){
   note=fail.length?{t:"err",m:"一部の時間は先に予約されていたため、予約できませんでした。もう一度選び直してください"}:{t:"ok",m:"予約を送信しました"};
   render(true);
 }
-async function cancel(k,id){note=null;const late=(keyDate(k)-new Date())/36e5<FREE_HOURS;
-  if(!confirm(late?"レッスンまで24時間を切っています。キャンセルするとチケットは戻りません。キャンセルしますか?":"この予約を取り消しますか?(チケットは戻ります)"))return;
-  try{const b=await D.get("bookings",k);if(b&&b.student===id){await D.del("bookings",k);if(late)await D.set("penalties",k+"_"+id,{student:id,at:Date.now()})}}catch(x){}}
+async function cancel(k,id){note=null;
+  const w=weekKey(keyDate(k)),late=(keyDate(k)-new Date())/36e5<FREE_HOURS,nth=cancelsIn(id,w)+1,many=!late&&nth>=3;
+  const msg=late?"レッスンまで24時間を切っています。キャンセルするとチケットは戻りません。キャンセルしますか?"
+    :many?"この週のキャンセルが"+nth+"回目になるため、チケットが1回分消費されます。キャンセルしますか?"
+    :"この予約を取り消しますか?(チケットは戻ります)\nこの週のキャンセルは"+nth+"回目です。3回目になるとチケットが消費されます。";
+  if(!confirm(msg))return;
+  try{const b=await D.get("bookings",k);if(b&&b.student===id){
+    await D.del("bookings",k);
+    await D.set("cancels",k+"_"+id+"_"+Date.now(),{student:id,week:w,at:Date.now(),late});
+    if(late||many)await D.set("penalties",k+"_"+id+"_"+Date.now(),{student:id,at:Date.now(),reason:late?"late":"many"})}}catch(x){}}
 
 function teacher(){
   const adm=settings.admin;
@@ -210,7 +226,7 @@ function teacher(){
     h+=`<div class="trow"><div><b>${tm(k)}</b>　${esc(nameOf(b.student))}</div><button class="ghost" data-c="${k}">取消</button></div>`}
   if(last)h+="</div>";
   h+=`<h2>出欠をつける(過去のレッスン)</h2><div class="card">`+(past.length?past.map(([k,b])=>`<div class="trow"><div><b>${dh(k)} ${tm(k)}</b><br>${esc(nameOf(b.student))}</div><div class="row">${[["o","〇"],["l","△"],["x","×"]].map(([v,s])=>`<button class="ghost att ${b.att===v?"on":""}" data-a="${k}" data-v="${v}">${s}</button>`).join("")}</div></div>`).join(""):'<span class="tag">まだありません</span>')+`</div>`;
-  h+=`<h2>直前キャンセル(チケット消費)</h2><div class="card">`+(pen.length?pen.map(([k,p])=>{const[d,t]=k.split("_");return`<div class="trow"><span>${fmtKey(d,t)} ― <b>${esc(nameOf(p.student))}</b></span><button class="ghost" data-p="${k}">チケットを戻す</button></div>`}).join(""):'<span class="tag">なし</span>')+`</div><h2>生徒(${N}人)</h2><div class="grid">`;
+  h+=`<h2>チケット消費(直前・3回目のキャンセル)</h2><div class="card">`+(pen.length?pen.map(([k,p])=>{const[d,t]=k.split("_");return`<div class="trow"><span>${fmtKey(d,t)} ― <b>${esc(nameOf(p.student))}</b> <span class="tag">${p.reason==="many"?"(3回目)":"(直前)"}</span></span><button class="ghost" data-p="${k}">チケットを戻す</button></div>`}).join(""):'<span class="tag">なし</span>')+`</div><h2>生徒(${N}人)</h2><div class="grid">`;
   for(let n=1;n<=N;n++){const id="s"+n,st=students[id]||{},c=cnt[id];
     h+=`<div class="card"><input data-n="${id}" value="${esc(nameOf(id))}" aria-label="名前"><div class="tag" style="margin:6px 0">パスワード:${st.pw?"設定済み":"未設定(初回ログイン時に本人が設定)"}<br>出欠:〇${c.o}　△${c.l}　×${c.x}</div><div class="row"><button class="ghost" data-u="${base}#${id}">URLをコピー</button>${st.pw?`<button class="ghost" data-r="${id}">パスワードをリセット</button>`:""}</div><div class="tag" style="word-break:break-all;margin-top:6px">…#${id}</div></div>`}
   h+="</div>";app.innerHTML=h;
@@ -235,6 +251,7 @@ if(configured){
     D.watch("students",o=>{students=o;checkAuth();render()});
     D.watch("settings",o=>{settings=o;checkAuth();render()});
     D.watch("penalties",o=>{penalties=o;render()});
+    D.watch("cancels",o=>{cancels=o;render()});
     D.watch("bookings",o=>{bookings=o;render()});
   }catch(e){app.innerHTML='<div class="card">起動に失敗しました。firebaseConfig を確認してください。</div>'}
 }else render(true);
