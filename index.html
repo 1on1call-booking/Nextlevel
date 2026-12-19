@@ -43,6 +43,9 @@ input{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:
 .trow:first-child{border-top:0}
 .att{width:42px;padding:6px 0;font-size:16px}
 .att.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+summary{cursor:pointer;padding:6px 0;font-weight:600}
+.badge{padding:1px 8px;border-radius:10px;border:1px solid var(--bd)}
+.badge.na{color:#c2410c;border-color:#c2410c}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:0 0 8px}
 .lg{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px;border:1px solid var(--ac)}
 .lg.free{background:var(--free)}.lg.busy{background:var(--busy);border-color:var(--bd)}.lg.sel{background:var(--sel)}
@@ -195,6 +198,9 @@ async function cancel(k,id){note=null;
     await D.set("cancels",k+"_"+id+"_"+Date.now(),{student:id,week:w,at:Date.now(),late});
     if(late||many)await D.set("penalties",k+"_"+id+"_"+Date.now(),{student:id,at:Date.now(),reason:late?"late":"many"})}}catch(x){}}
 
+const openSec=new Set();
+const det=(key,summary,body)=>`<details data-k="${key}" ${openSec.has(key)?"open":""}><summary>${summary}</summary>${body}</details>`;
+const ATT={o:"出席",l:"遅刻",x:"欠席"};
 function teacher(){
   const adm=settings.admin;
   if(!teacherOk){
@@ -210,26 +216,34 @@ function teacher(){
     return;
   }
   const base=location.href.split("#")[0], now=new Date(), limit=new Date(now.getTime()-60*864e5);
+  const endT=k=>new Date(keyDate(k).getTime()+LEN*60000);
   const all=Object.entries(bookings).sort(([a],[b])=>a<b?-1:1);
-  const upc=all.filter(([k])=>keyDate(k)>=now);
-  const past=all.filter(([k])=>keyDate(k)<now&&keyDate(k)>limit).reverse();
+  const upc=all.filter(([k])=>endT(k)>now);
+  const done=all.filter(([k])=>endT(k)<=now&&keyDate(k)>limit).reverse();
   const pen=Object.entries(penalties).sort(([a],[b])=>a<b?-1:1);
-  const cnt={};for(let n=1;n<=N;n++)cnt["s"+n]={o:0,l:0,x:0};
-  for(const [k,b] of all)if(b.att&&cnt[b.student])cnt[b.student][b.att]++;
+  const cnt={};for(let n=1;n<=N;n++)cnt["s"+n]={o:0,l:0,x:0,n:0};
+  for(const [k,b] of all){const c=cnt[b.student];if(!c)continue;if(b.att)c[b.att]++;else if(endT(k)<=now)c.n++}
   const tm=k=>{const[,t]=k.split("_");return t+"〜"+endOf(t)};
   const dh=k=>{const[d]=k.split("_");const[y,m,dd]=d.split("-").map(Number);return`${m}/${dd}(${WD[new Date(y,m-1,dd).getDay()]})`};
-  let h=`<h1>先生用ページ</h1><p class="sub">全員の予約と出欠を管理できます。</p><h2>これからの予約</h2>`;
+  const attBtns=(k,b)=>`<div class="row">${[["o","〇"],["l","△"],["x","×"]].map(([v,s])=>`<button class="ghost att ${b.att===v?"on":""}" data-a="${k}" data-v="${v}">${s}</button>`).join("")}</div>`;
+  let h=`<h1>先生用ページ</h1><p class="sub">レッスンの時間になったら、出席(〇)・遅刻(△)・欠席(×)を押してください。時間が過ぎると「Call済み」に移ります。</p><h2>これからの予約</h2>`;
   if(!upc.length)h+='<div class="card"><span class="tag">予約はまだありません</span></div>';
   let last="";
-  for(const [k,b] of upc){const d=dh(k);
+  for(const [k,b] of upc){const d=dh(k),started=keyDate(k)<=now;
     if(d!==last){if(last)h+="</div>";h+=`<div class="daybox"><div class="dh">${d}</div>`;last=d}
-    h+=`<div class="trow"><div><b>${tm(k)}</b>　${esc(nameOf(b.student))}</div><button class="ghost" data-c="${k}">取消</button></div>`}
+    h+=started
+      ?`<div class="trow"><div><b>${tm(k)}</b>　${esc(nameOf(b.student))} <span class="tag badge">${b.att?ATT[b.att]:"実施中"}</span></div>${attBtns(k,b)}</div>`
+      :`<div class="trow"><div><b>${tm(k)}</b>　${esc(nameOf(b.student))}</div><button class="ghost" data-c="${k}">取消</button></div>`}
   if(last)h+="</div>";
-  h+=`<h2>出欠をつける(過去のレッスン)</h2><div class="card">`+(past.length?past.map(([k,b])=>`<div class="trow"><div><b>${dh(k)} ${tm(k)}</b><br>${esc(nameOf(b.student))}</div><div class="row">${[["o","〇"],["l","△"],["x","×"]].map(([v,s])=>`<button class="ghost att ${b.att===v?"on":""}" data-a="${k}" data-v="${v}">${s}</button>`).join("")}</div></div>`).join(""):'<span class="tag">まだありません</span>')+`</div>`;
-  h+=`<h2>チケット消費(直前・3回目のキャンセル)</h2><div class="card">`+(pen.length?pen.map(([k,p])=>{const[d,t]=k.split("_");return`<div class="trow"><span>${fmtKey(d,t)} ― <b>${esc(nameOf(p.student))}</b> <span class="tag">${p.reason==="many"?"(3回目)":"(直前)"}</span></span><button class="ghost" data-p="${k}">チケットを戻す</button></div>`}).join(""):'<span class="tag">なし</span>')+`</div><h2>生徒(${N}人)</h2><div class="grid">`;
+  const na=done.filter(([k,b])=>!b.att).length;
+  h+=`<h2>Call済み</h2><div class="card">`+det("done",`Call済み(${done.length}件${na?`・未出席 ${na}`:""})`,
+    done.length?done.map(([k,b])=>`<div class="trow"><div><b>${dh(k)} ${tm(k)}</b><br>${esc(nameOf(b.student))} <span class="tag badge ${b.att?"":"na"}">${b.att?ATT[b.att]:"未出席"}</span></div>${attBtns(k,b)}</div>`).join(""):'<span class="tag">まだありません</span>')+`</div><h2>生徒(${N}人)</h2><div class="grid">`;
   for(let n=1;n<=N;n++){const id="s"+n,st=students[id]||{},c=cnt[id];
-    h+=`<div class="card"><input data-n="${id}" value="${esc(nameOf(id))}" aria-label="名前"><div class="tag" style="margin:6px 0">パスワード:${st.pw?"設定済み":"未設定(初回ログイン時に本人が設定)"}<br>出欠:〇${c.o}　△${c.l}　×${c.x}</div><div class="row"><button class="ghost" data-u="${base}#${id}">URLをコピー</button>${st.pw?`<button class="ghost" data-r="${id}">パスワードをリセット</button>`:""}</div><div class="tag" style="word-break:break-all;margin-top:6px">…#${id}</div></div>`}
+    const mp=pen.filter(([k,p])=>p.student===id);
+    const pb=mp.length?mp.map(([k,p])=>{const[d,t]=k.split("_");return`<div class="trow"><span style="font-size:13px">${fmtKey(d,t)}<br><span class="tag">${p.reason==="many"?"3回目のキャンセル":"直前キャンセル"}</span></span><button class="ghost" data-p="${k}">戻す</button></div>`}).join(""):'<span class="tag">なし</span>';
+    h+=`<div class="card"><input data-n="${id}" value="${esc(nameOf(id))}" aria-label="名前"><div class="tag" style="margin:6px 0">パスワード:${st.pw?"設定済み":"未設定(初回ログイン時に本人が設定)"}<br>出欠:〇${c.o}　△${c.l}　×${c.x}　未出席${c.n}</div>${det("pen_"+id,`チケット消費(${mp.length})`,pb)}<div class="row" style="margin-top:8px"><button class="ghost" data-u="${base}#${id}">URLをコピー</button>${st.pw?`<button class="ghost" data-r="${id}">パスワードをリセット</button>`:""}</div><div class="tag" style="word-break:break-all;margin-top:6px">…#${id}</div></div>`}
   h+="</div>";app.innerHTML=h;
+  app.querySelectorAll("details[data-k]").forEach(d=>d.addEventListener("toggle",()=>{d.open?openSec.add(d.dataset.k):openSec.delete(d.dataset.k)}));
   app.querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{if(confirm("この予約を取り消しますか?(ペナルティなし)"))await D.del("bookings",b.dataset.c)});
   app.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{const k=b.dataset.a,v=b.dataset.v,cur=bookings[k];if(!cur)return;const n={...cur};if(n.att===v)delete n.att;else n.att=v;await D.set("bookings",k,n)});
   app.querySelectorAll("[data-p]").forEach(b=>b.onclick=async()=>{await D.del("penalties",b.dataset.p)});
@@ -239,6 +253,7 @@ function teacher(){
 }
 
 function checkAuth(){const r=route();const st=students[r];authed=!!(st&&st.pw&&ls.get("pw_"+r)===st.pw);const a=settings.admin;teacherOk=!!(a&&a.pw&&ls.get("tpw")===a.pw)}
+setInterval(()=>{if(!document.querySelector(".ov"))render()},60000);
 addEventListener("hashchange",()=>{pending.clear();note=null;checkAuth();render(true)});
 
 if(configured){
