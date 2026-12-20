@@ -44,13 +44,14 @@ input{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:
 .trow:first-child{border-top:0}
 .att{width:42px;padding:6px 0;font-size:16px}
 .att.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
-body.loginmode{background:#000}
+body.loginmode{background:#000;color:#fff}
 body.loginmode main{max-width:none;padding:0}
 .login{min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;padding:22px 16px;background:#000;color:#fff}
 .login h1{color:#fff;margin:6px 0 14px;font-size:20px}
 .yy{display:block;width:min(100%,280px);height:auto;margin:0 auto;border-radius:16px}
 .rd{border-radius:12px;margin:0 auto}
 .yy.rd{width:min(100%,200px)}
+.yy.ym{border-radius:0;-webkit-mask-image:radial-gradient(circle closest-side,#000 72%,transparent 100%);mask-image:radial-gradient(circle closest-side,#000 72%,transparent 100%)}
 .login .mid{flex:1;display:flex;align-items:center;justify-content:center;width:100%}
 .pbox{background:#000;color:#fff;border:1px solid #444;border-radius:14px;padding:20px;width:100%;max-width:340px;box-sizing:border-box}
 .pbox .ps{font-size:14px;text-align:center;line-height:1.7}
@@ -78,6 +79,7 @@ body.loginmode main{max-width:none;padding:0}
 .hl span{position:absolute;left:0;top:-10px;width:46px;font-size:12px;color:var(--mut);background:var(--bg);text-align:right;padding-right:6px;box-sizing:border-box}
 .bk{position:absolute;left:52px;right:4px;background:var(--me);border-left:4px solid var(--ac);border-radius:8px;padding:6px 8px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;overflow:hidden;z-index:1}
 .nowl{position:absolute;left:46px;right:0;border-top:2px solid #ef4444;z-index:2}
+textarea{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;width:100%;box-sizing:border-box;min-height:100px;font:inherit;color:inherit;resize:vertical}
 details.sd{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:4px 14px 12px;margin:8px 0}
 details.sd>summary{font-size:16px;padding:8px 0}
 summary{cursor:pointer;padding:6px 0;font-weight:600}
@@ -125,7 +127,7 @@ const EXPL_BODY=`・チケット1枚につき、1回の1on1 callをご予約い�
 const app=document.getElementById("app");
 const configured=firebaseConfig.apiKey!=="YOUR_API_KEY";
 let fs=null, D=null;
-let teacherOk=false, students={}, bookings={}, penalties={}, cancels={}, settings={}, authed=false, lastView="";
+let teacherOk=false, students={}, bookings={}, penalties={}, cancels={}, notes={}, settings={}, authed=false, lastView="";
 const pending=new Set(); let note=null;
 
 const pad=n=>String(n).padStart(2,"0");
@@ -137,6 +139,7 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 const ss={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}},del(k){try{sessionStorage.removeItem(k)}catch(e){}}};
 ls.del("tpw");
 const route=()=>(location.hash||"").slice(1);
+(()=>{const r=route(),isS=/^s(10|[1-9])$/.test(r);const authed0=isS?!!ls.get("pw_"+r):r==="admin"?!!ss.get("tpw"):true;if((isS||r==="admin")&&!authed0)document.body.classList.add("loginmode")})();
 const SLOTS=(()=>{const a=[];let m=START_MIN;while(m+LEN<=END_MIN){a.push(pad(Math.floor(m/60))+":"+pad(m%60));m+=LEN}return a})();
 const endOf=t=>{const[h,m]=t.split(":").map(Number);const e=h*60+m+LEN;return pad(Math.floor(e/60))+":"+pad(e%60)};
 const keyDate=k=>{const[d,t]=k.split("_");const[y,m,dd]=d.split("-").map(Number);const[h,mi]=t.split(":").map(Number);return new Date(y,m-1,dd,h,mi)};
@@ -154,7 +157,7 @@ async function hash(pw,salt){const b=await crypto.subtle.digest("SHA-256",new Te
 
 function render(force){
   const r=route(), view=r+"|"+authed+"|"+teacherOk;
-  if(!force&&view===lastView&&document.activeElement&&document.activeElement.tagName==="INPUT")return;
+  if(!force&&view===lastView&&document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName))return;
   lastView=view;document.body.classList.remove("loginmode");
   if(!configured){app.innerHTML='<div class="card"><b>設定がまだです。</b></div>';return}
   if(/^s(10|[1-9])$/.test(r))return student(r);
@@ -164,7 +167,7 @@ function render(force){
 
 function loginView(title,sub,btnText,autoc,go){
   document.body.classList.add("loginmode");
-  app.innerHTML=`<div class="login"><h1>${esc(title)}</h1><img class="yy" src="${YY}" alt=""><div class="mid"><div class="pbox"><div class="ps">${sub}</div><input id="pw" type="password" autocomplete="${autoc}" placeholder="パスワード"><button id="go">${btnText}</button><div class="err" id="err"></div></div></div></div>`;
+  app.innerHTML=`<div class="login"><h1>${esc(title)}</h1><img class="yy ym" src="${YY}" alt=""><div class="mid"><div class="pbox"><div class="ps">${sub}</div><input id="pw" type="password" autocomplete="${autoc}" placeholder="パスワード"><button id="go">${btnText}</button><div class="err" id="err"></div></div></div></div>`;
   const run=()=>go(document.getElementById("pw").value,document.getElementById("err"));
   document.getElementById("go").onclick=run;
   document.getElementById("pw").onkeydown=e=>{if(e.key==="Enter")run()};
@@ -263,6 +266,8 @@ async function resetStudent(id){
   for(const k of Object.keys(cancels))if(cancels[k].student===id)ops.push(D.del("cancels",k));
   try{await Promise.all(ops)}catch(e){}
 }
+let notesOn=false;
+function ensureNotes(){if(notesOn||!D)return;notesOn=true;D.watch("notes",o=>{notes=o;render()})}
 const openSec=new Set();
 const det=(key,summary,body,cls="")=>`<details class="${cls}" data-k="${key}" ${openSec.has(key)?"open":""}><summary>${summary}</summary>${body}</details>`;
 const ATT={o:"出席",l:"遅刻",x:"欠席"};
@@ -280,15 +285,12 @@ function teacher(){
       }catch(x){e.textContent="エラーが発生しました"}});
     return;
   }
+  ensureNotes();
   const base=location.href.split("#")[0], now=new Date(), limit=new Date(now.getTime()-60*864e5);
   const endT=k=>new Date(keyDate(k).getTime()+LEN*60000);
   const all=Object.entries(bookings).sort(([a],[b])=>a<b?-1:1);
-  const ended=all.filter(([k])=>endT(k)<=now&&keyDate(k)>limit).reverse();
   const pen=Object.entries(penalties);
   const wks=[...new Set(dayList().map(weekKey))];
-  const tm=k=>{const[,t]=k.split("_");return t+"〜"+endOf(t)};
-  const dh=k=>{const[d]=k.split("_");const[y,m,dd]=d.split("-").map(Number);return`${m}/${dd}(${WD[new Date(y,m-1,dd).getDay()]})`};
-  const attBtns=(k,b)=>`<div class="row">${[["o","〇"],["x","✕"]].map(([v,s])=>`<button class="ghost att ${b.att===v?"on":""}" data-a="${k}" data-v="${v}">${s}</button>`).join("")}</div>`;
   if(!calMonth){const t=new Date();calMonth=new Date(t.getFullYear(),t.getMonth(),1)}
   const todayS=dkey(now);
 
@@ -310,8 +312,7 @@ function teacher(){
     let blocks="";
     for(const [k,b] of all.filter(([k])=>k.startsWith(ds+"_"))){const[,t]=k.split("_");const[hh,mm]=t.split(":").map(Number);const top=hh*60+mm-HS*60;
       if(top<0||top>(HE-HS)*60-30)continue;
-      const canAtt=keyDate(k)-now<=10*60000;
-      blocks+=`<div class="bk" style="top:${top}px;height:${LEN-2}px"><div><b>${t}〜${endOf(t)}</b><div>${esc(nameOf(b.student))}</div>${b.att?`<span class="tag badge">${ATT[b.att]}</span>`:""}</div><div>${canAtt?attBtns(k,b):`<button class="ghost" data-c="${k}">取消</button>`}</div></div>`}
+      blocks+=`<div class="bk" style="top:${top}px;height:${LEN-2}px"><div><b>${t}〜${endOf(t)}</b><div>${esc(nameOf(b.student))}</div></div><div>${endT(k)>now?`<button class="ghost" data-c="${k}">取消</button>`:""}</div></div>`}
     const nm=now.getHours()*60+now.getMinutes()-HS*60;
     const nowl=ds===todayS&&nm>=0&&nm<=(HE-HS)*60?`<div class="nowl" style="top:${nm}px"></div>`:"";
     return`<div class="cal"><div class="row between"><button class="ghost" id="bk">‹ ${dt.getMonth()+1}月</button><span class="tag">${all.filter(([k])=>k.startsWith(ds+"_")).length?"予約 "+all.filter(([k])=>k.startsWith(ds+"_")).length+"件":"予約なし"}</span></div><div class="wkstrip">${strip}</div><div class="row between calh"><button class="ghost" id="pd" aria-label="前の日">‹</button><b>${dt.getFullYear()}年${dt.getMonth()+1}月${dt.getDate()}日・${WD[dt.getDay()]}曜日</b><button class="ghost" id="nd" aria-label="次の日">›</button></div><div class="tl" style="height:${(HE-HS)*60}px">${lines}${blocks}${nowl}</div></div>`;
@@ -321,8 +322,6 @@ function teacher(){
   h+=calDay?dayView(calDay):monthView();
   h+=`<h2>生徒(${N}人)</h2>`;
   for(let n=1;n<=N;n++){const id="s"+n,st=students[id]||{},nm=nameOf(id);
-    const mine=ended.filter(([k,b])=>b.student===id);
-    const ab=mine.length?mine.map(([k,b])=>`<div class="trow"><div style="font-size:13px"><b>${dh(k)} ${tm(k)}</b>${b.att?`<br><span class="tag badge">${ATT[b.att]}</span>`:""}</div>${attBtns(k,b)}</div>`).join(""):'<span class="tag">まだありません</span>';
     const used=new Set(), ents=[];
     for(const [ck,cc] of Object.entries(cancels)){if(cc.student!==id)continue;
       const lk=ck.split("_").slice(0,2).join("_");
@@ -336,7 +335,9 @@ function teacher(){
       const lab=e.pr?`チケット消費(${e.pr.reason==="many"?"3回目のキャンセル":"直前キャンセル"})`:(e.c&&(e.c.late||e.c.many))?"ペナルティ取り消し済み(チケット戻し)":"キャンセル(ペナルティなし)";
       return`<div class="trow"><span style="font-size:13px">${fmtKey(d,t)}<br><span class="tag">${lab}</span></span>${e.pid?`<button class="ghost" data-p="${e.pid}">戻す</button>`:""}</div>`}).join("");
     const tb=`<div class="tag" style="margin-bottom:6px;font-size:13px">今週 残り${remain(id,wks[0])}/${PER_WEEK}　来週 残り${remain(id,wks[1]||wks[0])}/${PER_WEEK}</div>`+(rows||'<span class="tag">キャンセルの記録はありません</span>');
-    const inner=`<input data-n="${id}" value="${esc(nm)}" aria-label="名前"><div class="tag" style="margin:6px 0">パスワード:${st.pw?"設定済み":"未設定(初回ログイン時に本人が設定)"}</div>${det("att_"+id,`${esc(nm)} 出席・欠席`,ab)}${det("tk_"+id,"生徒チケット使用状況",tb)}<div class="row" style="margin-top:8px"><button class="ghost" data-u="${base}#${id}">URLをコピー</button>${st.pw?`<button class="ghost" data-r="${id}">パスワードをリセット</button>`:""}<button class="ghost" data-x="${id}">出席・チケットをリセット</button></div><div class="tag" style="word-break:break-all;margin-top:6px">…#${id}</div>`;
+    const nt=notes[id]||{};
+    const ta=(f,label)=>det(f+"_"+id,label+(nt[f]?" ●":""),`<textarea data-nt="${id}" data-f="${f}" placeholder="${label}を入力">${esc(nt[f]||"")}</textarea>`);
+    const inner=`<input data-n="${id}" value="${esc(nm)}" aria-label="名前"><div class="tag" style="margin:6px 0">パスワード:${st.pw?"設定済み":"未設定(初回ログイン時に本人が設定)"}</div>${ta("memo","メモ")}${ta("issues","課題点")}${ta("hw","宿題提出状況")}${det("tk_"+id,"生徒チケット使用状況",tb)}<div class="row" style="margin-top:8px"><button class="ghost" data-u="${base}#${id}">URLをコピー</button>${st.pw?`<button class="ghost" data-r="${id}">パスワードをリセット</button>`:""}<button class="ghost" data-x="${id}">チケットをリセット</button></div><div class="tag" style="word-break:break-all;margin-top:6px">…#${id}</div>`;
     h+=det("stu_"+id,esc(nm),inner,"sd")}
   app.innerHTML=h;
   const q=id=>document.getElementById(id);
@@ -351,11 +352,11 @@ function teacher(){
     q("nd").onclick=()=>go(dkey(new Date(cd.getFullYear(),cd.getMonth(),cd.getDate()+1)))}
   app.querySelectorAll("details[data-k]").forEach(d=>d.addEventListener("toggle",()=>{d.open?openSec.add(d.dataset.k):openSec.delete(d.dataset.k)}));
   app.querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{if(confirm("こちらの予約を取り消しますか？"))await D.del("bookings",b.dataset.c)});
-  app.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{const k=b.dataset.a,v=b.dataset.v,cur=bookings[k];if(!cur)return;const n={...cur};if(n.att===v)delete n.att;else n.att=v;await D.set("bookings",k,n)});
+  app.querySelectorAll("textarea[data-nt]").forEach(t=>{const id=t.dataset.nt,f=t.dataset.f;let tmr;const save=()=>D.merge("notes",id,{[f]:t.value});t.addEventListener("input",()=>{clearTimeout(tmr);tmr=setTimeout(save,700)});t.addEventListener("change",()=>{clearTimeout(tmr);save()})});
   app.querySelectorAll("[data-p]").forEach(b=>b.onclick=async()=>{await D.del("penalties",b.dataset.p)});
   app.querySelectorAll("[data-n]").forEach(i=>i.onchange=async()=>{const id=i.dataset.n;await D.set("students",id,{...(students[id]||{}),name:i.value.trim()||("生徒"+id.slice(1))})});
   app.querySelectorAll("[data-u]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.u);b.textContent="コピーしました"}catch(e){prompt("このURLをコピー",b.dataset.u)}});
-  app.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const id=b.dataset.x;confirmBox(`${esc(nameOf(id))}さんの全ての出席状況及びチケット使用履歴が削除されます`,()=>resetStudent(id))});
+  app.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const id=b.dataset.x;confirmBox(`${esc(nameOf(id))}さんのチケット使用履歴が削除されます`,()=>resetStudent(id))});
   app.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{const id=b.dataset.r;if(!confirm(nameOf(id)+"さんのパスワードをリセットしますか?"))return;await D.set("students",id,{name:nameOf(id)})});
 }
 
@@ -369,6 +370,7 @@ if(configured){
     D={get:async(c,i)=>{const s=await getDoc(doc(fs,c,i));return s.exists()?s.data():null},
        set:(c,i,d)=>setDoc(doc(fs,c,i),d),
        del:(c,i)=>deleteDoc(doc(fs,c,i)),
+       merge:(c,i,d)=>setDoc(doc(fs,c,i),d,{merge:true}),
        watch:(c,cb)=>onSnapshot(collection(fs,c),q=>{const o={};q.docs.forEach(d=>o[d.id]=d.data());cb(o)},e=>{app.innerHTML='<div class="card">データベースに接続できません。Firebaseの設定とルールを確認してください。</div>'})};
     D.watch("students",o=>{students=o;checkAuth();render()});
     D.watch("settings",o=>{settings=o;checkAuth();render()});
